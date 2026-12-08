@@ -1,0 +1,45 @@
+name: Zilnic 3
+
+on:
+  workflow_dispatch:
+    inputs:
+      doar_verificare:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: zilnic-3
+
+jobs:
+  rulare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    environment: s6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.S6_REPO }}
+          token: ${{ secrets.S6_TOKEN }}
+          ref: main
+          fetch-depth: 50
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pregătire
+        env:
+          ENV_FILE: ${{ secrets.S6_ENV }}
+        run: |
+          npm ci --no-audit --no-fund --loglevel=error >/dev/null
+          npm ci --prefix web --no-audit --no-fund --loglevel=error >/dev/null
+          printf '%s\n' "$ENV_FILE" > .env
+          chmod 600 .env
+          npm install -g @anthropic-ai/claude-code >/dev/null
+      - name: Rulare
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          REGULI_DATABASE_URL: ${{ secrets.REGULI_DATABASE_URL }}
+          SCRAPEDO_API_KEY: ${{ secrets.SCRAPEDO_API_KEY }}
+          MOD: ${{ inputs.doar_verificare && 'verificare' || 'rulare' }}
+        run: bash rutina/ruleaza.sh "$MOD"
