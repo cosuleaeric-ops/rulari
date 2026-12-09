@@ -49,6 +49,10 @@ jobs:
           sudo mkdir -p /home/user && sudo ln -sfn "$GITHUB_WORKSPACE" /home/user/bloguri
           mkdir -p "lot-emag/out/$SITE"
           echo "gata: $(ls lot-emag/out/$SITE | wc -l) din $(ls lot-emag/art/$SITE | grep -vc '^_')"
+      - name: Test eMAG
+        env:
+          SCRAPEDO_API_KEY: ${{ secrets.SCRAPEDO_API_KEY }}
+        run: cd web && (npx tsx scripts/emag.ts cauta "laptop" --n 3 --json 2>&1 | grep -c '"pnk"' || true) | sed 's/^/rezultate eMAG: /'
       - name: Lucru
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -63,7 +67,7 @@ jobs:
           Scrii câte un fișier de ieșire imediat ce termini un articol. Nu tipări chei, adrese de baze de date sau numele blogului.
           La final scrii o singură linie: articole N, produse înlocuite M, rămase K."
           claude -p "$P" --model claude-sonnet-5-5 --dangerously-skip-permissions --max-budget-usd "$BUGET" > /tmp/out.txt 2>&1 || true
-          tail -n 2 /tmp/out.txt | grep -viE 'sk-ant|postgres' || true
+          tail -n 12 /tmp/out.txt | grep -viE 'sk-ant|postgres|token=' || true
       - name: Salvare
         if: always()
         run: |
