@@ -1,7 +1,7 @@
 name: Lot
 
 # Pornire doar manuală. Plătit pe API (ANTHROPIC_API_KEY), nu pe abonament.
-# Nu scrie în baza de date. Rezultatul ajunge pe o ramură separată din repo-ul motorului.
+# Nu scrie în baza de date. Lucrează pe ramura de date din repo-ul motorului și salvează tot acolo.
 
 on:
   workflow_dispatch:
@@ -26,7 +26,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 340
     environment: ${{ inputs.s }}
-    concurrency: lot-${{ inputs.s }}
     env:
       SITE: ${{ secrets.SITE }}
     steps:
@@ -34,6 +33,7 @@ jobs:
         with:
           repository: ${{ secrets.MOTOR_REPO }}
           token: ${{ secrets.MOTOR_TOKEN }}
+          ref: lot-emag
           fetch-depth: 1
       - uses: ./.github/actions/pregatire
         with:
@@ -42,24 +42,13 @@ jobs:
           gsc: ${{ secrets.GSC_OAUTH_JSON }}
           scrape: ${{ secrets.SCRAPEDO_API_KEY }}
       - name: Unelte
-        run: npm install -g @anthropic-ai/claude-code >/dev/null
-      - name: Date
-        env:
-          REGULI_DATABASE_URL: ${{ secrets.REGULI_DATABASE_URL }}
-        run: node scripts/cunostinte.mjs descarca >/dev/null
-      - name: Ramura
-        env:
-          GH_TOKEN: ${{ secrets.MOTOR_TOKEN }}
         run: |
-          R="lot-emag-$SITE"
-          if git ls-remote --exit-code --heads origin "$R" >/dev/null 2>&1; then
-            git fetch -q --depth 1 origin "$R"
-            git checkout -q -B "$R" FETCH_HEAD
-          else
-            git checkout -q -b "$R"
-          fi
-          mkdir -p lot-emag
-          echo "gata: $(ls lot-emag | grep -c '\.json$' || true) articole"
+          pip install -q pillow
+          npm install -g @anthropic-ai/claude-code >/dev/null
+          ln -sfn "$GITHUB_WORKSPACE/lot-emag" /tmp/rep
+          sudo mkdir -p /home/user && sudo ln -sfn "$GITHUB_WORKSPACE" /home/user/bloguri
+          mkdir -p "lot-emag/out/$SITE"
+          echo "gata: $(ls lot-emag/out/$SITE | wc -l) din $(ls lot-emag/art/$SITE | grep -vc '^_')"
       - name: Lucru
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -68,39 +57,20 @@ jobs:
           BUGET: ${{ inputs.buget_usd }}
         run: |
           unset CLAUDE_CODE_OAUTH_TOKEN
-          cat > /tmp/prompt.md <<'EOF'
-          Lucrezi în repo-ul motorului de bloguri. Blogul activ e în variabila SITE (web/.env.local).
-          Citește întâi AGENTS.md, web/AGENTS.md, web/siteuri/$SITE/AGENTS.md, web/siteuri/$SITE/magazine.ts
-          și regulile de scris descărcate (reguli.blog și reguli.<blog>).
-
-          Sarcina: în articolele PUBLICATE ale blogului, fiecare produs care nu are ofertă eMAG se înlocuiește
-          cu un model eMAG potrivit: aceeași categorie, specificații apropiate, note și recenzii bune.
-          Diferențele mici de preț nu contează. Dacă același model există pe eMAG, îl păstrezi și muți doar oferta.
-          Dacă eMAG nu are nimic de același tip, lași produsul pe loc și scrii motivul.
-
-          Reguli stricte:
-          1. Baza de date NU se modifică. Fără INSERT, UPDATE, DELETE. Faci O SINGURĂ citire la început:
-             exporți articolele publicate și produsele lor într-un fișier local (/tmp/export.json), apoi lucrezi doar pe el.
-          2. Cauți pe eMAG cu: cd web && npx tsx scripts/emag.ts cauta "<termen>" --json
-             și fișa cu: npx tsx scripts/emag.ts produs <url> --json. Fără browser.
-          3. Sari peste articolele care au deja fișier în lot-emag/<slug>.json.
-          4. Lucrezi pe cel mult $ARTICOLE articole în rularea asta, în ordinea din export.
-          5. Pentru fiecare articol scrii lot-emag/<slug>.json cu:
-             {"slug", "inlocuiri": [{"vechi": {"id", "nume", "magazin"}, "nou": {"nume", "url", "pnk", "pret", "imagine", "poze"}, "motiv"}],
-              "ramase": [{"id", "nume", "motiv"}], "articol_nou": <câmpurile articolului rescrise: text, note, clasament, tabel>}
-             Rescrii textul, notele și clasamentul după regulile blogului (prețuri rotunjite în proză, fără mențiuni de stoc).
-          6. Nu tipări chei, adrese de baze de date sau numele blogului în ieșire. Ieșirea finală: doar
-             „articole: N, produse înlocuite: M, rămase: K”.
-          EOF
-          P="$(sed "s/\$ARTICOLE/$ARTICOLE/g" /tmp/prompt.md)"
+          P="Citește /tmp/rep/BRIEF.md și urmează-l întocmai. Blogul este cel din variabila de mediu SITE.
+          Lucrezi singur (fără subagenți, fără apeluri în paralel) pe articolele din /tmp/rep/art/\$SITE/*.json
+          (fără fișierele care încep cu _) care NU au încă fișier în /tmp/rep/out/\$SITE/. Cel mult $ARTICOLE articole, în ordine alfabetică.
+          Scrii câte un fișier de ieșire imediat ce termini un articol. Nu tipări chei, adrese de baze de date sau numele blogului.
+          La final scrii o singură linie: articole N, produse înlocuite M, rămase K."
           claude -p "$P" --model claude-sonnet-5-5 --dangerously-skip-permissions --max-budget-usd "$BUGET" > /tmp/out.txt 2>&1 || true
-          tail -n 3 /tmp/out.txt | grep -viE 'sk-ant|postgres' || true
+          tail -n 2 /tmp/out.txt | grep -viE 'sk-ant|postgres' || true
       - name: Salvare
+        if: always()
         run: |
           git config user.name "lot"
           git config user.email "lot@users.noreply.github.com"
-          git add lot-emag
+          git add lot-emag/out web/siteuri/*/public/images/produse
           if git diff --cached --quiet; then echo "nimic nou"; exit 0; fi
-          git commit -q -m "lot emag: $(git diff --cached --name-only | wc -l | tr -d ' ') articole"
-          git push -q origin "HEAD:lot-emag-$SITE"
-          echo "gata: $(ls lot-emag | grep -c '\.json$') articole pe ramură"
+          git commit -q -m "lot: $(git diff --cached --name-only -- lot-emag/out | wc -l | tr -d ' ') articole"
+          git push -q origin HEAD:lot-emag || (git fetch -q --deepen=50 origin lot-emag && git rebase -q FETCH_HEAD && git push -q origin HEAD:lot-emag)
+          echo "gata: $(ls lot-emag/out/$SITE | wc -l) din $(ls lot-emag/art/$SITE | grep -vc '^_')"
