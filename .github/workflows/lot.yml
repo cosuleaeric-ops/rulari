@@ -69,7 +69,7 @@ jobs:
         run: |
           git config user.name "lot"
           git config user.email "lot@users.noreply.github.com"
-          git add lot-emag/out web/siteuri/*/public/images/produse
+          git add -f lot-emag/out web/siteuri/*/public/images/produse
           if git diff --cached --quiet; then echo "nimic nou"; exit 0; fi
           git commit -q -m "lot: $(git diff --cached --name-only -- lot-emag/out | wc -l | tr -d ' ') articole"
           git push -q origin HEAD:lot-emag || (git fetch -q --deepen=50 origin lot-emag && git rebase -q FETCH_HEAD && git push -q origin HEAD:lot-emag)
