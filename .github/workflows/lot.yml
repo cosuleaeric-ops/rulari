@@ -52,7 +52,9 @@ jobs:
       - name: Test eMAG
         env:
           SCRAPEDO_API_KEY: ${{ secrets.SCRAPEDO_API_KEY }}
-        run: cd web && (npx tsx scripts/emag.ts cauta "laptop" --n 3 --json 2>&1 | grep -c '"pnk"' || true) | sed 's/^/rezultate eMAG: /'
+        run: |
+          cd web
+          echo "rezultate eMAG: $(npx tsx scripts/emag.ts cauta laptop --n 3 --json 2>&1 | grep -c pnk || true)"
       - name: Lucru
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
