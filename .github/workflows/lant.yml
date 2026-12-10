@@ -1,0 +1,105 @@
+name: Lant
+
+# Pornire doar manuală. Plătit pe API (ANTHROPIC_API_KEY), nu pe abonament.
+# Nu scrie în baza de date. Lucrează pe ramura de date din repo-ul motorului și salvează tot acolo.
+
+on:
+  workflow_dispatch:
+    inputs:
+      lista:
+        description: Environment-urile, în ordine, separate prin virgulă
+        default: 's12,s13,s14,s15,s16,s17,s18,s8'
+      articole:
+        description: Câte articole cel mult în rularea asta
+        type: number
+        default: 15
+      buget_usd:
+        description: Plafon de cost pe API pentru rularea asta (USD)
+        type: number
+        default: 15
+
+permissions:
+  contents: read
+
+jobs:
+  lista:
+    runs-on: ubuntu-latest
+    outputs:
+      m: ${{ steps.m.outputs.m }}
+    steps:
+      - id: m
+        env:
+          L: ${{ inputs.lista }}
+        run: echo "m=$(echo "$L" | tr -d ' ' | jq -Rc 'split(",")')" >> "$GITHUB_OUTPUT"
+
+  lot:
+    needs: lista
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        s: ${{ fromJSON(needs.lista.outputs.m) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    environment: ${{ matrix.s }}
+    env:
+      SITE: ${{ secrets.SITE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.MOTOR_REPO }}
+          token: ${{ secrets.MOTOR_TOKEN }}
+          ref: lot-emag
+          fetch-depth: 1
+      - uses: ./.github/actions/pregatire
+        with:
+          site: ${{ secrets.SITE }}
+          env-local: ${{ secrets.ENV_LOCAL }}
+          gsc: ${{ secrets.GSC_OAUTH_JSON }}
+          scrape: ${{ secrets.SCRAPEDO_API_KEY }}
+      - name: Unelte
+        run: |
+          pip install -q pillow
+          npm install -g @anthropic-ai/claude-code >/dev/null
+          ln -sfn "$GITHUB_WORKSPACE/lot-emag" /tmp/rep
+          sudo mkdir -p /home/user && sudo ln -sfn "$GITHUB_WORKSPACE" /home/user/bloguri
+          mkdir -p "lot-emag/out/$SITE"
+          echo "gata: $(ls lot-emag/out/$SITE | wc -l) din $(ls lot-emag/art/$SITE | grep -vc '^_')"
+      - name: Test eMAG
+        env:
+          SCRAPEDO_API_KEY: ${{ secrets.SCRAPEDO_API_KEY }}
+        run: |
+          cd web
+          echo "rezultate eMAG: $(npx tsx scripts/emag.ts cauta laptop --n 3 --json 2>&1 | grep -c pnk || true)"
+      - name: Lucru
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SCRAPEDO_API_KEY: ${{ secrets.SCRAPEDO_API_KEY }}
+          ARTICOLE: ${{ inputs.articole }}
+          BUGET: ${{ inputs.buget_usd }}
+        run: |
+          unset CLAUDE_CODE_OAUTH_TOKEN
+          git config user.name "lot"
+          git config user.email "lot@users.noreply.github.com"
+          total=$(ls lot-emag/art/$SITE | grep -vc '^_')
+          prev=-1
+          for runda in 1 2 3 4 5 6; do
+            gata=$(ls lot-emag/out/$SITE | wc -l)
+            echo "runda $runda, gata: $gata din $total"
+            [ "$gata" -ge "$total" ] && break
+            [ "$gata" = "$prev" ] && { echo "fără progres, trec mai departe"; break; }
+            prev=$gata
+            P="Citește /tmp/rep/BRIEF.md și urmează-l întocmai. Blogul este cel din variabila de mediu SITE.
+          Lucrezi singur (fără subagenți, fără apeluri în paralel) pe articolele din /tmp/rep/art/\$SITE/*.json
+          (fără fișierele care încep cu _) care NU au încă fișier în /tmp/rep/out/\$SITE/. Cel mult $ARTICOLE articole, în ordine alfabetică.
+          Scrii câte un fișier de ieșire imediat ce termini un articol. Nu tipări chei, adrese de baze de date sau numele blogului.
+          La final scrii o singură linie: articole N, produse înlocuite M, rămase K."
+            timeout 100m claude -p "$P" --model claude-sonnet-5-5 --dangerously-skip-permissions --max-budget-usd "$BUGET" > /tmp/out.txt 2>&1 || true
+            tail -n 3 /tmp/out.txt | grep -viE 'sk-ant|postgres|token=' || true
+            git add -f lot-emag/out web/siteuri/*/public/images/produse
+            if ! git diff --cached --quiet; then
+              git commit -q -m "lot: $(git diff --cached --name-only -- lot-emag/out | wc -l | tr -d ' ') articole"
+              git push -q origin HEAD:lot-emag || (git fetch -q --deepen=50 origin lot-emag && git rebase -q FETCH_HEAD && git push -q origin HEAD:lot-emag)
+            fi
+          done
+          echo "final: $(ls lot-emag/out/$SITE | wc -l) din $total"
