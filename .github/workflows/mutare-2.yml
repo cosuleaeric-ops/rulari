@@ -1,0 +1,56 @@
+name: Mutare 2
+
+# Plătit pe API (ANTHROPIC_API_KEY), nu pe abonament. Nu publică nimic și nu scrie în baza de date.
+
+on:
+  push:
+    branches: [claude/project-thread-w4i1ma]
+    paths: [.github/workflows/mutare-2.yml]
+
+permissions:
+  contents: read
+
+concurrency: mutare-2
+
+jobs:
+  lucru:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    environment: s6
+    env:
+      RAMURA: claude/project-thread-w4i1ma
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.S6_REPO }}
+          token: ${{ secrets.S6_TOKEN }}
+          ref: claude/project-thread-w4i1ma
+          fetch-depth: 20
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pregătire
+        env:
+          ENV_FILE: ${{ secrets.S6_ENV }}
+        run: |
+          npm ci --no-audit --no-fund --loglevel=error >/dev/null
+          npm ci --prefix web --no-audit --no-fund --loglevel=error >/dev/null
+          printf '%s\n' "$ENV_FILE" > .env
+          cp .env web/.env.local
+          chmod 600 .env web/.env.local
+          npm install -g @anthropic-ai/claude-code >/dev/null
+      - name: Lucru
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          unset CLAUDE_CODE_OAUTH_TOKEN
+          git config user.name "mutare"
+          git config user.email "mutare@users.noreply.github.com"
+          P="Citește docs/cloudflare/BRIEF.md și urmează-l întocmai. Lucrezi singur, fără subagenți.
+          Nu tipări chei sau adrese de baze de date. Faci push pe ramura $RAMURA (git push origin HEAD:$RAMURA).
+          La final scrii linia cerută în brief."
+          timeout 160m claude -p "$P" --model claude-sonnet-5-5 --dangerously-skip-permissions --max-budget-usd 20 > /tmp/out.txt 2>&1 || true
+          tail -n 3 /tmp/out.txt | grep -viE 'sk-ant|postgres|token=' || true
+          git add -f docs/cloudflare 2>/dev/null || true
+          if ! git diff --cached --quiet; then git commit -q -m "Cloudflare: raportul rulării"; fi
+          git push -q origin HEAD:$RAMURA || (git fetch -q origin $RAMURA && git rebase -q FETCH_HEAD && git push -q origin HEAD:$RAMURA) || true
