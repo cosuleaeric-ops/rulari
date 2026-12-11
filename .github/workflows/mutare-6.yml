@@ -16,7 +16,7 @@ jobs:
       max-parallel: 3
       fail-fast: false
       matrix:
-        s: [s1, s2, s14, s15, s17, s18]
+        s: [s1, s2]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: ${{ matrix.s }}
@@ -40,10 +40,10 @@ jobs:
           cd web
           M() { sed -E "s/$SITE/<B>/g; s/postgres[^ ]*/<DB>/g; s/[A-Za-z0-9_-]{32,}/<X>/g" | cut -c1-220; }
           SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r .result.subdomain)
-          bash scripts/cf-deploy.sh 2>&1 | M
+          echo skip-deploy
           echo "--- build (erori)"; grep -iE "error|failed|✘" /tmp/cf-deploy-build.log 2>/dev/null | head -15 | M
           echo "--- wrangler"; tail -n 15 /tmp/cf-deploy-wrangler.log 2>/dev/null | M
           echo "--- secrete"; tail -n 5 /tmp/cf-deploy-secrets.log 2>/dev/null | M
           sleep 20
-          echo "--- compara"; GO_N=0 node --experimental-strip-types scripts/cf-compara.mjs "https://$SITE.$SUB.workers.dev" 2>&1 | tail -n 15 | M
+          echo "--- compara"; GO_N=0 npx tsx scripts/cf-compara.mjs "https://$SITE.$SUB.workers.dev" 2>&1 | tail -n 15 | M
           echo "--- live robots/sitemap"; D=$(node -e 'const t=require("fs").readFileSync("src/site/config.ts","utf8");const m=t.match(/domeniu:\s*"([^"]+)"/);console.log(m?m[1]:"")'); curl -s -o /dev/null -w "sitemap %{http_code}\n" "https://$D/sitemap.xml"; curl -s "https://$D/sitemap.xml" | grep -c "<loc>" || true
