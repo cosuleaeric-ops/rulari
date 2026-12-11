@@ -1,0 +1,54 @@
+name: Mutare 3
+
+# Plătit pe API (ANTHROPIC_API_KEY), nu pe abonament. Doar build, nu publică nimic, nu scrie în baze.
+# Repo-urile pe rând; brieful și raportul stau în fiecare repo, pe aceeași ramură.
+
+on:
+  push:
+    branches: [claude/project-thread-w4i1ma]
+    paths: [.github/workflows/mutare-3.yml]
+
+permissions:
+  contents: read
+
+concurrency: mutare-3
+
+jobs:
+  lucru:
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        repo: [ericcosulea, cursurilapahar, genprint, outglow, deepwork]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    environment: s6
+    env:
+      RAMURA: claude/project-thread-w4i1ma
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: cosuleaeric-ops/${{ matrix.repo }}
+          token: ${{ secrets.ALTE_REPO_TOKEN }}
+          ref: claude/project-thread-w4i1ma
+          fetch-depth: 20
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unelte
+        run: npm install -g @anthropic-ai/claude-code >/dev/null
+      - name: Lucru
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          unset CLAUDE_CODE_OAUTH_TOKEN
+          git config user.name "mutare"
+          git config user.email "mutare@users.noreply.github.com"
+          P="Citește docs/cloudflare/BRIEF.md și urmează-l întocmai. Lucrezi singur, fără subagenți.
+          Instalezi singur dependențele (npm ci în folderul aplicației). Nu tipări chei sau adrese de baze de date.
+          Faci push pe ramura $RAMURA (git push origin HEAD:$RAMURA). La final scrii linia cerută în brief."
+          timeout 160m claude -p "$P" --model claude-sonnet-5-5 --dangerously-skip-permissions --max-budget-usd 15 > /tmp/out.txt 2>&1 || true
+          tail -n 3 /tmp/out.txt | grep -viE 'sk-ant|postgres|token=' || true
+          git add -f docs/cloudflare 2>/dev/null || true
+          if ! git diff --cached --quiet; then git commit -q -m "Cloudflare: raportul rulării"; fi
+          git push -q origin HEAD:$RAMURA || (git fetch -q origin $RAMURA && git rebase -q FETCH_HEAD && git push -q origin HEAD:$RAMURA) || true
