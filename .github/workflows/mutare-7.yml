@@ -1,0 +1,47 @@
+name: Mutare 7
+
+# Test de revalidare din admin pe adresa de test (pe API). Două scrieri aprobate în baza blogului.
+
+on:
+  push:
+    branches: [claude/project-thread-w4i1ma]
+    paths: [.github/workflows/mutare-7.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  motor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: s12
+    env:
+      SITE: ${{ secrets.SITE }}
+      RAMURA: claude/project-thread-w4i1ma
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.MOTOR_REPO }}
+          token: ${{ secrets.MOTOR_TOKEN }}
+          ref: claude/project-thread-w4i1ma
+          fetch-depth: 20
+      - uses: ./.github/actions/pregatire
+        with:
+          site: ${{ secrets.SITE }}
+          env-local: ${{ secrets.ENV_LOCAL }}
+      - name: Lucru
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          unset CLAUDE_CODE_OAUTH_TOKEN
+          npm install -g @anthropic-ai/claude-code >/dev/null
+          git config user.name "mutare"; git config user.email "mutare@users.noreply.github.com"
+          P="Citește docs/cloudflare/BRIEF-4.md și urmează-l întocmai. Blogul este cel din SITE. Lucrezi singur, fără subagenți.
+          Nu tipări numele blogului, chei, cookie-uri, adrese de baze sau URL-ul workerului. Push pe $RAMURA. La final linia cerută în brief."
+          timeout 100m claude -p "$P" --model claude-sonnet-5-5 --dangerously-skip-permissions --max-budget-usd 10 > /tmp/out.txt 2>&1 || true
+          tail -n 2 /tmp/out.txt | grep -oE '(revalidare|ascuns_vizibil_dupa_s|reaparut_dupa_s|stare_finala)=[^ ]+' | tr '\n' ' ' || true
+          git add -f docs/cloudflare 2>/dev/null || true
+          if ! git diff --cached --quiet; then git commit -q -m "Cloudflare: raportul fazei 4"; fi
+          git push -q origin HEAD:$RAMURA || (git fetch -q origin $RAMURA && git rebase -q FETCH_HEAD && git push -q origin HEAD:$RAMURA) || true
