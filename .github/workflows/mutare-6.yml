@@ -1,0 +1,49 @@
+name: Mutare 6
+
+# Diagnostic pe blogurile la care testul n-a ieșit; ieșirea are numele blogului mascat.
+
+on:
+  push:
+    branches: [claude/project-thread-w4i1ma]
+    paths: [.github/workflows/mutare-6.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    strategy:
+      max-parallel: 3
+      fail-fast: false
+      matrix:
+        s: [s1, s2, s14, s15, s17, s18]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ${{ matrix.s }}
+    env:
+      SITE: ${{ secrets.SITE }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.MOTOR_REPO }}
+          token: ${{ secrets.MOTOR_TOKEN }}
+          ref: claude/project-thread-w4i1ma
+          fetch-depth: 1
+      - uses: ./.github/actions/pregatire
+        with:
+          site: ${{ secrets.SITE }}
+          env-local: ${{ secrets.ENV_LOCAL }}
+      - name: Diagnostic
+        run: |
+          cd web
+          M() { sed -E "s/$SITE/<B>/g; s/postgres[^ ]*/<DB>/g; s/[A-Za-z0-9_-]{32,}/<X>/g" | cut -c1-220; }
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r .result.subdomain)
+          bash scripts/cf-deploy.sh 2>&1 | M
+          echo "--- build (erori)"; grep -iE "error|failed|✘" /tmp/cf-deploy-build.log 2>/dev/null | head -15 | M
+          echo "--- wrangler"; tail -n 15 /tmp/cf-deploy-wrangler.log 2>/dev/null | M
+          echo "--- secrete"; tail -n 5 /tmp/cf-deploy-secrets.log 2>/dev/null | M
+          sleep 20
+          echo "--- compara"; GO_N=0 node --experimental-strip-types scripts/cf-compara.mjs "https://$SITE.$SUB.workers.dev" 2>&1 | tail -n 15 | M
+          echo "--- live robots/sitemap"; D=$(node -e 'const t=require("fs").readFileSync("src/site/config.ts","utf8");const m=t.match(/domeniu:\s*"([^"]+)"/);console.log(m?m[1]:"")'); curl -s -o /dev/null -w "sitemap %{http_code}\n" "https://$D/sitemap.xml"; curl -s "https://$D/sitemap.xml" | grep -c "<loc>" || true
