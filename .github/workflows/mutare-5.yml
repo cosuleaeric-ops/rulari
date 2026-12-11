@@ -1,0 +1,138 @@
+name: Mutare 5
+
+# Viteza pe Cloudflare (pe API), apoi restul blogurilor pe adrese de test workers.dev, fără DNS, fără LLM.
+
+on:
+  push:
+    branches: [claude/project-thread-w4i1ma]
+    paths: [.github/workflows/mutare-5.yml]
+
+permissions:
+  contents: read
+
+concurrency: mutare-5
+
+env:
+  RAMURA: claude/project-thread-w4i1ma
+
+jobs:
+  motor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    environment: s12
+    env:
+      SITE: ${{ secrets.SITE }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.MOTOR_REPO }}
+          token: ${{ secrets.MOTOR_TOKEN }}
+          ref: claude/project-thread-w4i1ma
+          fetch-depth: 20
+      - uses: ./.github/actions/pregatire
+        with:
+          site: ${{ secrets.SITE }}
+          env-local: ${{ secrets.ENV_LOCAL }}
+      - name: Lucru
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          unset CLAUDE_CODE_OAUTH_TOKEN
+          npm install -g @anthropic-ai/claude-code >/dev/null
+          git config user.name "mutare"; git config user.email "mutare@users.noreply.github.com"
+          P="Citește docs/cloudflare/BRIEF-3.md și urmează-l întocmai. Blogul este cel din SITE. Lucrezi singur, fără subagenți.
+          Nu tipări numele blogului, chei, adrese de baze sau URL-ul workerului. Push pe $RAMURA. La final linia cerută în brief."
+          timeout 180m claude -p "$P" --model claude-sonnet-5-5 --dangerously-skip-permissions --max-budget-usd 20 > /tmp/out.txt 2>&1 || true
+          tail -n 2 /tmp/out.txt | grep -oE '(ttfb_test_mediana|ttfb_live_mediana|diferente|revalidare)=[^ ]+' | tr '\n' ' ' || true
+          git add -f docs/cloudflare 2>/dev/null || true
+          if ! git diff --cached --quiet; then git commit -q -m "Cloudflare: raportul fazei 3"; fi
+          git push -q origin HEAD:$RAMURA || (git fetch -q origin $RAMURA && git rebase -q FETCH_HEAD && git push -q origin HEAD:$RAMURA) || true
+
+  bloguri:
+    needs: motor
+    strategy:
+      max-parallel: 3
+      fail-fast: false
+      matrix:
+        s: [s1, s2, s3, s4, s5, s7, s8, s9, s10, s11, s13, s14, s15, s16, s17, s18]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: ${{ matrix.s }}
+    env:
+      SITE: ${{ secrets.SITE }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.MOTOR_REPO }}
+          token: ${{ secrets.MOTOR_TOKEN }}
+          ref: claude/project-thread-w4i1ma
+          fetch-depth: 5
+      - uses: ./.github/actions/pregatire
+        with:
+          site: ${{ secrets.SITE }}
+          env-local: ${{ secrets.ENV_LOCAL }}
+      - name: Deploy de test și comparație
+        run: |
+          cd web
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r .result.subdomain)
+          bash scripts/cf-deploy.sh 2>/dev/null | grep -oE '(deploy|secrete)=[^ ]+' | tr '\n' ' '; echo
+          sleep 20
+          GO_N=0 node --experimental-strip-types scripts/cf-compara.mjs "https://$SITE.$SUB.workers.dev" > /tmp/c.txt 2>&1 || true
+          grep -oE '(pagini|identice|diferente|go_ok)=[^ ]+' /tmp/c.txt | tr '\n' ' '; echo
+          mkdir -p ../docs/cloudflare/teste
+          [ -f /tmp/compara.json ] && cp /tmp/compara.json ../docs/cloudflare/teste/${{ matrix.s }}.json
+          cd ..
+          git config user.name "mutare"; git config user.email "mutare@users.noreply.github.com"
+          git add -f docs/cloudflare/teste
+          if ! git diff --cached --quiet; then git commit -q -m "Cloudflare: comparația live/test"; fi
+          for i in 1 2 3; do git push -q origin HEAD:$RAMURA && break; git fetch -q origin $RAMURA && git rebase -q FETCH_HEAD; done || true
+
+  cadouri:
+    needs: motor
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    environment: s6
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.S6_REPO }}
+          token: ${{ secrets.S6_TOKEN }}
+          ref: claude/project-thread-w4i1ma
+          fetch-depth: 20
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: web/.cf-img-cache
+          key: cf-img-${{ github.run_id }}
+          restore-keys: cf-img-
+      - name: Pregătire
+        env:
+          ENV_FILE: ${{ secrets.S6_ENV }}
+        run: |
+          npm ci --no-audit --no-fund --loglevel=error >/dev/null
+          npm ci --prefix web --no-audit --no-fund --loglevel=error >/dev/null
+          printf '%s\n' "$ENV_FILE" > .env; cp .env web/.env.local; chmod 600 .env web/.env.local
+          npm install -g @anthropic-ai/claude-code >/dev/null
+      - name: Lucru
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          unset CLAUDE_CODE_OAUTH_TOKEN
+          git config user.name "mutare"; git config user.email "mutare@users.noreply.github.com"
+          P="Citește docs/cloudflare/BRIEF-3.md și urmează-l întocmai. Lucrezi singur, fără subagenți.
+          Nu tipări chei sau adrese de baze. Push pe $RAMURA. La final linia cerută în brief."
+          timeout 180m claude -p "$P" --model claude-sonnet-5-5 --dangerously-skip-permissions --max-budget-usd 20 > /tmp/out.txt 2>&1 || true
+          tail -n 2 /tmp/out.txt | grep -oE '(ttfb_test_mediana|ttfb_live_mediana|diferente|revalidare)=[^ ]+' | tr '\n' ' ' || true
+          git add -f docs/cloudflare 2>/dev/null || true
+          if ! git diff --cached --quiet; then git commit -q -m "Cloudflare: raportul fazei 3"; fi
+          git push -q origin HEAD:$RAMURA || (git fetch -q origin $RAMURA && git rebase -q FETCH_HEAD && git push -q origin HEAD:$RAMURA) || true
