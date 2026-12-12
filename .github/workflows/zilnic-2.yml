@@ -78,6 +78,17 @@ jobs:
           REGULI_DATABASE_URL: ${{ secrets.REGULI_DATABASE_URL }}
           GH_TOKEN: ${{ secrets.MOTOR_TOKEN }}
         run: .github/scripts/ruleaza.sh zilnic-2
+      - name: Cloudflare
+        if: ${{ success() && !inputs.doar_verificare }}
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          cd web
+          for i in 1 2; do bash scripts/cf-deploy.sh 2>/dev/null > /tmp/d.txt && break; sleep 30; done
+          grep -oE '(deploy|secrete)=[^ ]+' /tmp/d.txt | tr '\n' ' '; echo
+          grep -q deploy=ok /tmp/d.txt
       - name: La eroare
         if: failure()
         env:
