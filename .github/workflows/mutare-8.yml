@@ -1,0 +1,94 @@
+name: Mutare 8
+
+# Publicare: deploy proaspăt pe toate Workerele, verificare build Vercel neschimbat, zonele Cloudflare
+# (DNS copiat, domenii custom). Fără LLM. Numele domeniilor sunt mascate în log.
+
+on:
+  push:
+    branches: [claude/project-thread-w4i1ma]
+    paths: [.github/workflows/mutare-8.yml]
+
+permissions:
+  contents: read
+
+concurrency: mutare-8
+
+env:
+  RAMURA: claude/project-thread-w4i1ma
+
+jobs:
+  vercel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: s12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.MOTOR_REPO }}
+          token: ${{ secrets.MOTOR_TOKEN }}
+          ref: claude/project-thread-w4i1ma
+          fetch-depth: 1
+      - uses: ./.github/actions/pregatire
+        with:
+          site: ${{ secrets.SITE }}
+          env-local: ${{ secrets.ENV_LOCAL }}
+      - name: Build ca pe Vercel
+        run: cd web && (npm run build > /tmp/b.log 2>&1 && echo "build_vercel=ok" || (echo "build_vercel=eroare"; grep -iE "error|failed" /tmp/b.log | grep -viE "[a-z0-9-]+\.ro" | head -20; exit 1))
+
+  bloguri:
+    strategy:
+      max-parallel: 6
+      fail-fast: false
+      matrix:
+        s: [s1, s2, s3, s4, s5, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: ${{ matrix.s }}
+    env:
+      SITE: ${{ secrets.SITE }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.MOTOR_REPO }}
+          token: ${{ secrets.MOTOR_TOKEN }}
+          ref: claude/project-thread-w4i1ma
+          fetch-depth: 1
+      - uses: ./.github/actions/pregatire
+        with:
+          site: ${{ secrets.SITE }}
+          env-local: ${{ secrets.ENV_LOCAL }}
+      - name: Deploy
+        run: |
+          cd web
+          for i in 1 2; do bash scripts/cf-deploy.sh 2>/dev/null > /tmp/d.txt && break; sleep 30; done
+          grep -oE '(deploy|secrete)=[^ ]+' /tmp/d.txt | tr '\n' ' '; echo
+          grep -q deploy=ok /tmp/d.txt
+
+  zone:
+    needs: bloguri
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.MOTOR_REPO }}
+          token: ${{ secrets.MOTOR_TOKEN }}
+          ref: claude/project-thread-w4i1ma
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Zone
+        run: |
+          for f in docs/cloudflare/dns/*.ro.json; do d=$(basename "$f" .json); echo "::add-mask::$d"; echo "::add-mask::${d%.ro}"; done
+          node scripts/cloud/cf-zone.mjs docs/cloudflare/dns
+          git config user.name "mutare"; git config user.email "mutare@users.noreply.github.com"
+          git add -f docs/cloudflare/dns/rezultat.json
+          if ! git diff --cached --quiet; then git commit -q -m "Cloudflare: zonele blogurilor"; fi
+          for i in 1 2 3; do git push -q origin HEAD:$RAMURA && break; git fetch -q origin $RAMURA && git rebase -q FETCH_HEAD; done
