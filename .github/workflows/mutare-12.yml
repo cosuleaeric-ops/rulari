@@ -19,3 +19,4 @@ jobs:
         run: |
           for v in A B C D; do eval "x=\${$v}"; n=$(printf '%s\n' "$x" | grep -cE '^[A-Z0-9_]+=' || true); echo "$v=$([ -n "$x" ] && echo da || echo nu) linii=$n"; done
           printf '%s\n' "$A" | cut -d= -f1 | tr '\n' ' '; echo
+# 1797398889
