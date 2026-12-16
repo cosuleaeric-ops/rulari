@@ -1,0 +1,21 @@
+name: Mutare 12
+
+# Verifică doar dacă secretele există (da/nu), fără valori.
+on:
+  push:
+    branches: [claude/project-thread-w4i1ma]
+    paths: [.github/workflows/mutare-12.yml]
+permissions:
+  contents: read
+jobs:
+  verificare:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          A: ${{ secrets.ENV_ERICCOSULEA_EXTRA }}
+          B: ${{ secrets.DEEPWORK_SERVICE_ROLE }}
+          C: ${{ secrets.ENV_CURSURI }}
+          D: ${{ secrets.ENV_GENPRINT }}
+        run: |
+          for v in A B C D; do eval "x=\${$v}"; n=$(printf '%s\n' "$x" | grep -cE '^[A-Z0-9_]+=' || true); echo "$v=$([ -n "$x" ] && echo da || echo nu) linii=$n"; done
+          printf '%s\n' "$A" | cut -d= -f1 | tr '\n' ' '; echo
