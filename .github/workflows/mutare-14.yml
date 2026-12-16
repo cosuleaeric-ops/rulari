@@ -1,0 +1,48 @@
+name: Mutare 14
+
+# Turnstile pentru genprint (pe API). Deploy pe adresa de test, fără DNS, fără scrieri în bază.
+on:
+  push:
+    branches: [claude/project-thread-w4i1ma]
+    paths: [.github/workflows/mutare-14.yml]
+permissions:
+  contents: read
+concurrency: mutare-14
+jobs:
+  lucru:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      RAMURA: claude/project-thread-w4i1ma
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: cosuleaeric-ops/genprint
+          token: ${{ secrets.ALTE_REPO_TOKEN }}
+          ref: claude/project-thread-w4i1ma
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Mediu
+        env:
+          ENVF: ${{ secrets.ENV_GENPRINT }}
+        run: |
+          [ -n "$ENVF" ] || { echo "mediu=lipsa"; exit 1; }
+          printf '%s\n' "$ENVF" > .env.local; chmod 600 .env.local
+          echo "mediu=ok"
+          npm install -g @anthropic-ai/claude-code >/dev/null
+      - name: Lucru
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          unset CLAUDE_CODE_OAUTH_TOKEN
+          git config user.name "mutare"; git config user.email "mutare@users.noreply.github.com"
+          P="Citește docs/cloudflare/BRIEF-3.md și urmează-l întocmai. Lucrezi singur, fără subagenți. .env.local e deja aici, nu-l commita. Nu tipări chei sau URL-ul workerului. Push pe $RAMURA. La final linia cerută în brief."
+          timeout 110m claude -p "$P" --model claude-sonnet-5-5 --dangerously-skip-permissions --max-budget-usd 15 > /tmp/out.txt 2>&1 || true
+          tail -n 2 /tmp/out.txt | grep -oE '(turnstile|siteverify|vercel_build)=[^ ]+' | tr '\n' ' ' || true
+          git add -f docs/cloudflare 2>/dev/null || true
+          if ! git diff --cached --quiet; then git commit -q -m "Cloudflare: raportul Turnstile"; fi
+          git push -q origin HEAD:$RAMURA || (git fetch -q origin $RAMURA && git rebase -q FETCH_HEAD && git push -q origin HEAD:$RAMURA) || true
