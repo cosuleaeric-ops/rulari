@@ -1,12 +1,13 @@
 name: Deploy automat
 
-# La 15 minute: pentru fiecare site, dacă main are un commit care nu e încă pe Cloudflare, build + deploy.
+# Orar: pentru fiecare site, dacă main are un commit care nu e încă pe Cloudflare, build + deploy.
 # Commitul deployat stă în mesajul deployului Workerului (wrangler deploy --message <sha>). Fără LLM.
 # Activ doar după „publică” (atunci fișierul ajunge pe main).
+# Pentru deploy imediat după publicare, rulează manual (workflow_dispatch), nu aștepta ora.
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '0 * * * *'
   workflow_dispatch:
 
 permissions:
