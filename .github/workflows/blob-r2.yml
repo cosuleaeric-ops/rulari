@@ -1,0 +1,53 @@
+name: Blob R2
+
+# Copiază în R2 ce lipsește din Vercel Blob și rescrie adresele vechi din baze.
+# Modul stă în .github/blob-r2-mod: scan (fără scrieri în baze) sau scrie.
+on:
+  push:
+    branches: [claude/project-thread-75w8lj]
+    paths: [.github/blob-r2-mod]
+permissions:
+  contents: read
+concurrency: blob-r2
+jobs:
+  lucru:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: s6
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      GH_TOKEN: ${{ secrets.ALTE_REPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pregătire
+        run: |
+          mkdir -p /tmp/l && cd /tmp/l
+          npm init -y >/dev/null && npm i pg @vercel/blob wrangler@4 --no-audit --no-fund --loglevel=error >/dev/null
+          gh api -H "Accept: application/vnd.github.raw" "repos/cosuleaeric-ops/ericcosulea/contents/docs/cloudflare/blob-r2.json?ref=claude/project-thread-w4i1ma" > lista-a.json
+          gh api -H "Accept: application/vnd.github.raw" "repos/cosuleaeric-ops/cursurilapahar/contents/docs/cloudflare/blob-r2.json?ref=claude/project-thread-w4i1ma" > lista-b.json
+          cp "$GITHUB_WORKSPACE/scripts/blob-r2.mjs" .
+          echo "liste=ok"
+      - name: Lucru
+        env:
+          ENV_A: ${{ secrets.ENV_ERICCOSULEA }}
+          ENV_B: ${{ secrets.ENV_CURSURI }}
+          ENV_C: ${{ secrets.S6_ENV }}
+          RAPORT: /tmp/raport.json
+        run: |
+          cd /tmp/l
+          MOD=$(cat "$GITHUB_WORKSPACE/.github/blob-r2-mod") node blob-r2.mjs
+      - name: Raport
+        if: always()
+        run: |
+          [ -f /tmp/raport.json ] || exit 0
+          F="docs/blob-r2/raport-$(date -u +%Y%m%d-%H%M).json"
+          SHA=$(gh api "repos/cosuleaeric-ops/ericcosulea/branches/claude/project-thread-75w8lj" --jq .commit.sha 2>/dev/null || true)
+          if [ -z "$SHA" ]; then
+            BASE=$(gh api repos/cosuleaeric-ops/ericcosulea/commits/main --jq .sha)
+            gh api -X POST repos/cosuleaeric-ops/ericcosulea/git/refs -f ref=refs/heads/claude/project-thread-75w8lj -f sha=$BASE >/dev/null
+          fi
+          gh api -X PUT "repos/cosuleaeric-ops/ericcosulea/contents/$F" -f message="Blob R2: raport" -f branch=claude/project-thread-75w8lj -f content="$(base64 -w0 /tmp/raport.json)" >/dev/null && echo "raport=ok"
