@@ -41,7 +41,12 @@ jobs:
           cd /tmp/l
           MOD=$(cut -d" " -f1 "$GITHUB_WORKSPACE/.github/blob-r2-mod")
           cp "$GITHUB_WORKSPACE/scripts/blob-r2-setari.mjs" .
-          if [ "$MOD" = "setari" ]; then node blob-r2-setari.mjs; else MOD=$MOD node blob-r2.mjs; fi
+          cp "$GITHUB_WORKSPACE/scripts/blob-r2-postari.mjs" .
+          case "$MOD" in
+            setari) node blob-r2-setari.mjs ;;
+            postari|postari-scan) MOD=$MOD node blob-r2-postari.mjs ;;
+            *) MOD=$MOD node blob-r2.mjs ;;
+          esac
       - name: Raport
         if: always()
         run: |
