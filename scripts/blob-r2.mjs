@@ -55,7 +55,8 @@ for (const m of MAGAZII) {
     const h = await fetch(urlR2(m.public, b.pathname), { method: "HEAD" });
     if (h.status === 200) return;
     try {
-      const res = await fetch(b.url);
+      let res = await fetch(b.url);
+      if (res.status === 403) res = await fetch(b.downloadUrl ?? b.url, { headers: { authorization: `Bearer ${e.BLOB_READ_WRITE_TOKEN}` } });
       if (!res.ok) throw new Error("download " + res.status);
       const buf = Buffer.from(await res.arrayBuffer());
       const f = `/tmp/obj-${Math.random().toString(36).slice(2)}`;
