@@ -1,0 +1,70 @@
+name: Deploy 2
+
+# Orar: dacă main are un commit care nu e încă pe Cloudflare, build + deploy. Fără LLM.
+# Commitul deployat stă în mesajul deployului Workerului (CF_MESSAGE -> wrangler deploy --message).
+# Pornit manual (workflow_dispatch), publică imediat.
+
+on:
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: deploy-2
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: s6
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.S6_REPO }}
+          token: ${{ secrets.S6_TOKEN }}
+          ref: main
+          fetch-depth: 1
+      - id: v
+        name: Ce e nou
+        run: |
+          SHA=$(git rev-parse HEAD)
+          WORKER=$(jq -r .name web/wrangler.jsonc 2>/dev/null || sed -n 's/.*"name": *"\([^"]*\)".*/\1/p' web/wrangler.jsonc | head -1)
+          echo "::add-mask::$WORKER"
+          DEP=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER/deployments" \
+            | jq -r '[.result.deployments[]? | select(.annotations["workers/triggered_by"] == "deployment")][0].annotations["workers/message"] // ""')
+          if [ "$SHA" = "$DEP" ]; then echo "Nimic nou."; else echo "nou=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.v.outputs.nou == '1'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: steps.v.outputs.nou == '1'
+        uses: actions/cache@v4
+        with:
+          path: web/.cf-img-cache
+          key: cf-img-${{ github.run_id }}
+          restore-keys: cf-img-
+      - if: steps.v.outputs.nou == '1'
+        name: Pregătire
+        env:
+          ENV_FILE: ${{ secrets.S6_ENV }}
+        run: |
+          npm ci --no-audit --no-fund --loglevel=error >/dev/null
+          npm ci --prefix web --no-audit --no-fund --loglevel=error >/dev/null
+          printf '%s\n' "$ENV_FILE" > .env; cp .env web/.env.local; chmod 600 .env web/.env.local
+      - if: steps.v.outputs.nou == '1'
+        name: Build și deploy
+        run: |
+          cd web
+          export CF_MESSAGE=$(git rev-parse HEAD)
+          for i in 1 2; do bash scripts/cf-deploy.sh 2>/dev/null > /tmp/d.txt && break; sleep 30; done
+          grep -oE '(deploy|secrete)=[^ ]+' /tmp/d.txt | tr '\n' ' '; echo
+          if ! grep -q deploy=ok /tmp/d.txt; then
+            grep -hE 'Error|ERROR|error TS|Failed' /tmp/cf-build.log /tmp/cf-deploy.log 2>/dev/null | grep -vE 'https?://|postgres' | tail -n 15 || true
+            exit 1
+          fi
