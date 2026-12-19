@@ -38,7 +38,7 @@ for (const m of MAGAZII) {
   const e = envDin(process.env[m.env] ?? "");
   const r = { blob: 0, in_lista: 0, verificate: 0, copiate: 0, erori: 0, mb_copiat: 0 };
   raport.magazii[m.eticheta] = r;
-  const vechi = new Set(JSON.parse(fs.readFileSync(m.lista, "utf8")).map((x) => x.cheie_r2));
+  const vechi = new Set(JSON.parse(fs.readFileSync(m.lista, "utf8")).map((x) => x.cheie_r2 ?? x.cheie));
   const blobs = [];
   let cursor;
   do {
@@ -61,7 +61,7 @@ for (const m of MAGAZII) {
       const f = `/tmp/obj-${Math.random().toString(36).slice(2)}`;
       fs.writeFileSync(f, buf);
       const ct = res.headers.get("content-type") ?? "application/octet-stream";
-      execFileSync("npx", ["wrangler", "r2", "object", "put", `${m.bucket}/${b.pathname}`, "--file", f, "--content-type", ct, "--remote"], { stdio: "ignore" });
+      execFileSync("npx", ["wrangler", "r2", "object", "put", `${m.bucket}/${b.pathname}`, "--file", f, "--content-type", ct, "--remote"], { stdio: "pipe" });
       fs.unlinkSync(f);
       const v = await fetch(urlR2(m.public, b.pathname), { method: "HEAD" });
       if (v.status !== 200) throw new Error("verificare " + v.status);
@@ -69,7 +69,7 @@ for (const m of MAGAZII) {
       r.detalii_copiate.push(b.pathname);
     } catch (err) {
       r.erori++;
-      (r.detalii_erori ??= []).push({ cheie: b.pathname, eroare: String(err.message) });
+      (r.detalii_erori ??= []).push({ cheie: b.pathname, eroare: String(err.message).slice(0, 300), stderr: String(err.stderr ?? "").slice(-600) });
     }
   });
   r.toate_cheile = new Set([...vechi, ...blobs.map((b) => b.pathname)]);

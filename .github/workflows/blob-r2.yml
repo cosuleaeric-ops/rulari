@@ -39,7 +39,7 @@ jobs:
           RAPORT: /tmp/raport.json
         run: |
           cd /tmp/l
-          MOD=$(cat "$GITHUB_WORKSPACE/.github/blob-r2-mod") node blob-r2.mjs
+          MOD=$(cut -d" " -f1 "$GITHUB_WORKSPACE/.github/blob-r2-mod") node blob-r2.mjs
       - name: Raport
         if: always()
         run: |
