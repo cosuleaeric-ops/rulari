@@ -28,7 +28,8 @@ jobs:
           git push -q origin HEAD:main
 
   cloudflare:
-    # Deployul de noapte pe Cloudflare Workers: fiecare blog, dacă motorul s-a schimbat în ultimele 25 de ore.
+    # Deployul de noapte pe Cloudflare Workers: doar blogurile cu ceva nou de la ultimul lor deploy reușit
+    # (motor sau folderul lor); cele publicate ziua cu articolul sar peste.
     strategy:
       max-parallel: 6
       fail-fast: false
@@ -46,10 +47,11 @@ jobs:
         with:
           repository: ${{ secrets.MOTOR_REPO }}
           token: ${{ secrets.MOTOR_TOKEN }}
-          fetch-depth: 50
+          fetch-depth: 0
+          filter: blob:none
       - id: nou
         run: |
-          if [ -n "$(git log --since='25 hours ago' --format=%h -1)" ]; then echo "da=1" >> "$GITHUB_OUTPUT"; else echo "Nimic nou."; fi
+          if [ "$(node web/scripts/cf-de-construit.mjs)" = da ]; then echo "da=1" >> "$GITHUB_OUTPUT"; else echo "Nimic nou."; fi
       - if: steps.nou.outputs.da == '1'
         uses: ./.github/actions/pregatire
         with:
@@ -60,5 +62,5 @@ jobs:
         run: |
           cd web
           for i in 1 2; do bash scripts/cf-deploy.sh 2>/dev/null > /tmp/d.txt && break; sleep 30; done
-          grep -oE '(deploy|secrete)=[^ ]+' /tmp/d.txt | tr '\n' ' '; echo
+          grep -oE '(deploy|secrete|etapa|cod)=[^ ]+' /tmp/d.txt | tr '\n' ' '; echo
           grep -q deploy=ok /tmp/d.txt
