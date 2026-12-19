@@ -87,7 +87,7 @@ jobs:
         run: |
           cd web
           for i in 1 2; do bash scripts/cf-deploy.sh 2>/dev/null > /tmp/d.txt && break; sleep 30; done
-          grep -oE '(deploy|secrete|etapa|cod)=[^ ]+' /tmp/d.txt | tr '\n' ' '; echo
+          grep -oE '(deploy|secrete|etapa|cod|mesaj)=[^ ]+' /tmp/d.txt | tr '\n' ' '; echo
           grep -q deploy=ok /tmp/d.txt
       - name: La eroare
         if: failure()
