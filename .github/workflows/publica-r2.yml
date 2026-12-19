@@ -47,9 +47,13 @@ jobs:
       - name: Starea live
         run: |
           H=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/scripts/${{ matrix.worker }}/deployments")
-          echo "$H" | jq -r '.result.deployments[0] | "live_mesaj=" + (.annotations["workers/message"] // "-") + " live_cand=" + .created_on'
+          echo "$H" | jq -c '{ok: .success, err: [.errors[]?.message]}'
+          echo "$H" | jq -r '(.result.deployments // [])[0] | "live_mesaj=" + ((.annotations // {})["workers/message"] // "-") + " live_cand=" + (.created_on // "-")'
           echo "ramura=$(git rev-parse --short HEAD)"
-          curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/scripts/${{ matrix.worker }}/schedules" | jq -c '[.result.schedules[].cron]' > /tmp/crons.json
+          S=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/scripts/${{ matrix.worker }}/schedules")
+          echo "$S" | jq -c '{ok: .success, err: [.errors[]?.message]}'
+          echo "$S" | jq -e '.success' >/dev/null || exit 1
+          echo "$S" | jq -c '[.result.schedules[].cron]' > /tmp/crons.json
           echo "cronuri_live=$(jq length /tmp/crons.json)"
           curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/domains?service=${{ matrix.worker }}" | jq -r '"domenii=" + ([.result[].hostname] | length | tostring)'
       - name: Commitul R2
