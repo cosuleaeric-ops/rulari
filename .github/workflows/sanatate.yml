@@ -1,0 +1,33 @@
+name: Sanatate
+
+# Santinela rutinelor: verifică la fiecare 3 ore dacă rulările programate chiar
+# pornesc și trimite un e-mail când nu mai pornesc. Munca e în motor
+# (web/scripts/alerta-rulari.ts); aici doar se pregătește și se cheamă.
+# Citește doar istoricul rulărilor din acest repo (API GitHub). Fără baze.
+
+on:
+  schedule:
+    - cron: "0 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verifica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.MOTOR_REPO }}
+          token: ${{ secrets.MOTOR_TOKEN }}
+      - uses: ./.github/actions/pregatire
+        with:
+          env-local: ${{ secrets.RAPOARTE_ENV }}
+      - name: Verifica rutinele
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd web && npx tsx scripts/alerta-rulari.ts
