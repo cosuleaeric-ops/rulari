@@ -79,6 +79,7 @@ jobs:
           GH_TOKEN: ${{ secrets.MOTOR_TOKEN }}
         run: .github/scripts/ruleaza.sh zilnic-1
       - name: Cloudflare
+        id: cf
         if: ${{ success() && !inputs.doar_verificare }}
         continue-on-error: true
         env:
@@ -94,3 +95,7 @@ jobs:
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: .github/scripts/ruleaza.sh zilnic-1 eroare
+      # Pasul de deploy nu oprește restul, dar o rulare cu deploy picat nu mai apare ca reușită.
+      - name: Deploy
+        if: ${{ always() && steps.cf.outcome == 'failure' }}
+        run: echo "Deploy picat. Vezi pasul Cloudflare." && exit 1
