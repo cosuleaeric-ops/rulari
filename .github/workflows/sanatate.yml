@@ -1,13 +1,17 @@
 name: Sanatate
 
-# Santinela rutinelor: verifică la fiecare 3 ore dacă rulările programate chiar
-# pornesc și trimite un e-mail când nu mai pornesc. Munca e în motor
+# Santinela rutinelor: verifică periodic dacă rulările programate chiar pornesc
+# și trimite un e-mail când nu mai pornesc. Munca e în motor
 # (web/scripts/alerta-rulari.ts); aici doar se pregătește și se cheamă.
 # Citește doar istoricul rulărilor din acest repo (API GitHub). Fără baze.
+# Cerem din oră în oră, dar orarul GitHub e „best effort": poate întârzia câteva
+# ore. Nu contează mult: pragul de alarmă e 26h, deci o rutină zilnică picată se
+# prinde oricum. Santinela NU depinde de ceasul ericcosulea.ro (piesa care a
+# picat pe 18 dec) — folosește orarul GitHub și citește direct istoricul.
 
 on:
   schedule:
-    - cron: "0 */3 * * *"
+    - cron: "0 * * * *"
   workflow_dispatch:
 
 permissions:
