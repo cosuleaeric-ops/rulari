@@ -27,6 +27,11 @@ jobs:
         with:
           repository: ${{ secrets.MOTOR_REPO }}
           token: ${{ secrets.MOTOR_TOKEN }}
+          # Fără poze: sunt aproape tot repo-ul, iar scripturile de aici nu le citesc.
+          sparse-checkout: |
+            /*
+            !/web/siteuri/*/public/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/pregatire
         with:
           env-local: ${{ secrets.RAPOARTE_ENV }}

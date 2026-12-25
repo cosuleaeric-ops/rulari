@@ -22,6 +22,11 @@ jobs:
         with:
           repository: ${{ secrets.S6_REPO }}
           token: ${{ secrets.S6_TOKEN }}
+          # Fără poze: scripturile de aici nu le citesc.
+          sparse-checkout: |
+            /*
+            !/web/public/
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
