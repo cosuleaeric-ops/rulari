@@ -52,6 +52,13 @@ jobs:
       - id: nou
         run: |
           if [ "$(node web/scripts/cf-de-construit.mjs)" = da ]; then echo "da=1" >> "$GITHUB_OUTPUT"; else echo "Nimic nou."; fi
+      # Variantele pozelor, comune cu publicarea din zilnic-1: se fac doar cele noi.
+      - if: steps.nou.outputs.da == '1'
+        uses: actions/cache@v4
+        with:
+          path: web/.cf-img-cache
+          key: img-${{ matrix.s }}-${{ github.run_id }}
+          restore-keys: img-${{ matrix.s }}-
       - if: steps.nou.outputs.da == '1'
         uses: ./.github/actions/pregatire
         with:
