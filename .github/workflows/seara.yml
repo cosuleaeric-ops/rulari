@@ -18,7 +18,6 @@ jobs:
       - uses: ./.github/actions/pregatire
         with:
           env-local: ${{ secrets.RAPOARTE_ENV }}
-          gsc: ${{ secrets.GSC_OAUTH_JSON }}
       - name: Rulare
         env:
           REGULI_DATABASE_URL: ${{ secrets.REGULI_DATABASE_URL }}
