@@ -53,6 +53,13 @@ jobs:
           env-local: ${{ secrets.ENV_LOCAL }}
           gsc: ${{ secrets.GSC_OAUTH_JSON }}
           scrape: ${{ secrets.SCRAPEDO_API_KEY }}
+      # Variantele pozelor, comune cu publicarea din noapte: se fac doar cele noi.
+      - if: ${{ !inputs.doar_verificare }}
+        uses: actions/cache@v4
+        with:
+          path: web/.cf-img-cache
+          key: img-${{ needs.alege.outputs.s }}-${{ github.run_id }}
+          restore-keys: img-${{ needs.alege.outputs.s }}-
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
