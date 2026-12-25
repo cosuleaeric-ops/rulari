@@ -35,6 +35,8 @@ jobs:
 
   rulare:
     needs: alege
+    # s3 e în pauză din 25 dec 2026. Pentru reluare se șterge condiția.
+    if: ${{ needs.alege.outputs.s != 's3' || inputs.doar_verificare }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
     environment: ${{ needs.alege.outputs.s }}
