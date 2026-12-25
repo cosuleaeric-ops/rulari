@@ -49,6 +49,13 @@ jobs:
           path: web/.cf-img-cache
           key: cf-img-${{ github.run_id }}
           restore-keys: cf-img-
+      # Variantele pozelor din repo. Cheia se schimbă doar cu pozele, deci de obicei nu se mai salvează nimic la final.
+      - if: steps.v.outputs.nou == '1'
+        uses: actions/cache@v4
+        with:
+          path: web/.next/cache/prepared-images
+          key: cf-prep-${{ hashFiles('web/public/**', 'web/scripts/prepare-images.mjs', 'web/package-lock.json') }}
+          restore-keys: cf-prep-
       - if: steps.v.outputs.nou == '1'
         name: Pregătire
         env:
