@@ -1,12 +1,16 @@
 name: Deploy 2
 
-# Orar: dacă main are un commit care nu e încă pe Cloudflare, build + deploy. Fără LLM.
+# Orar și după alte rulări: dacă main are un commit care nu e încă pe Cloudflare, build + deploy. Fără LLM.
 # Commitul deployat stă în mesajul deployului Workerului (CF_MESSAGE -> wrangler deploy --message).
 # Pornit manual (workflow_dispatch), publică imediat.
 
 on:
   schedule:
     - cron: '7 * * * *'
+  # Orarul GitHub întârzie cu ore. Verificarea pornește și după rulările pornite la timp.
+  workflow_run:
+    workflows: [Zilnic 1, Zilnic 3, Sincronizare, Sincronizare 2, Seara, Noapte]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
