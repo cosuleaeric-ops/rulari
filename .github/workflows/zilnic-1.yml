@@ -55,22 +55,32 @@ jobs:
           env-local: ${{ secrets.ENV_LOCAL }}
           gsc: ${{ secrets.GSC_OAUTH_JSON }}
           scrape: ${{ secrets.SCRAPEDO_API_KEY }}
+      # Hotărăște dacă rularea continuă. Dacă verificarea pică, rularea merge mai departe.
+      - name: Pornire
+        id: p
+        if: ${{ !inputs.doar_verificare }}
+        continue-on-error: true
+        timeout-minutes: 10
+        run: cd web && npx tsx scripts/indexare.ts
       # Variantele pozelor, comune cu publicarea din noapte: se fac doar cele noi.
-      - if: ${{ !inputs.doar_verificare }}
+      - if: ${{ !inputs.doar_verificare && steps.p.outputs.porneste != 'nu' }}
         uses: actions/cache@v4
         with:
           path: web/.cf-img-cache
           key: img-${{ needs.alege.outputs.s }}-${{ github.run_id }}
           restore-keys: img-${{ needs.alege.outputs.s }}-
-      - uses: actions/setup-python@v5
+      - if: ${{ steps.p.outputs.porneste != 'nu' }}
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Unelte
+        if: ${{ steps.p.outputs.porneste != 'nu' }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq webp >/dev/null
           pip install -q pillow
           npm install -g @anthropic-ai/claude-code >/dev/null
       - name: Date
+        if: ${{ steps.p.outputs.porneste != 'nu' }}
         env:
           REGULI_DATABASE_URL: ${{ secrets.REGULI_DATABASE_URL }}
         run: node scripts/cunostinte.mjs descarca >/dev/null
@@ -81,7 +91,7 @@ jobs:
           REGULI_DATABASE_URL: ${{ secrets.REGULI_DATABASE_URL }}
         run: .github/scripts/ruleaza.sh zilnic-1 verificare
       - name: Rulare
-        if: ${{ !inputs.doar_verificare }}
+        if: ${{ !inputs.doar_verificare && steps.p.outputs.porneste != 'nu' }}
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           REGULI_DATABASE_URL: ${{ secrets.REGULI_DATABASE_URL }}
@@ -89,7 +99,7 @@ jobs:
         run: .github/scripts/ruleaza.sh zilnic-1
       - name: Cloudflare
         id: cf
-        if: ${{ success() && !inputs.doar_verificare }}
+        if: ${{ success() && !inputs.doar_verificare && steps.p.outputs.porneste != 'nu' }}
         continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
