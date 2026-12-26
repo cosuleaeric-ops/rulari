@@ -13,35 +13,20 @@ permissions:
 concurrency: sincronizare
 
 jobs:
-  alege:
-    runs-on: ubuntu-latest
-    outputs:
-      s: ${{ steps.s.outputs.s }}
-    steps:
-      - id: s
-        env:
-          ORA: ${{ github.event.schedule }}
-          ALES: ${{ inputs.s }}
-        run: |
-          case "$ORA" in
-            '17 6 * * *') s=s1 ;;
-            '37 6 * * *') s=s2 ;;
-            '57 6 * * *') s=s3 ;;
-            '17 7 * * *') s=s4 ;;
-            *) s="$ALES" ;;
-          esac
-          echo "s=$s" >> "$GITHUB_OUTPUT"
-
   rulare:
-    needs: alege
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: ${{ needs.alege.outputs.s }}
+    environment: ${{ inputs.s }}
     steps:
       - uses: actions/checkout@v4
         with:
           repository: ${{ secrets.MOTOR_REPO }}
           token: ${{ secrets.MOTOR_TOKEN }}
+          # Fără poze: sunt aproape tot repo-ul, iar scripturile de aici nu le citesc.
+          sparse-checkout: |
+            /*
+            !/web/siteuri/*/public/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/pregatire
         with:
           site: ${{ secrets.SITE }}
